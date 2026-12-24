@@ -160,13 +160,28 @@
   .rack-head .rmrack:hover{color:var(--bad)}
   .rack-move-handle{width:28px;height:28px;padding:0;display:flex;align-items:center;justify-content:center;cursor:grab;color:#9aa5b8;background:#20242c}.rack-move-handle:active{cursor:grabbing}.rack-col.moving{z-index:30}.rack-col.moving .rack-flightcase{box-shadow:0 0 0 2px rgba(76,141,255,.65),0 28px 70px rgba(0,0,0,.8),inset 0 0 0 2px #272b2f}
   .rack-scale-shell{position:relative;overflow:visible}
-  .rack-flightcase{position:absolute;left:0;top:0;transform:scale(var(--rack-zoom,1));transform-origin:top left;padding:0;border-radius:3px}
+  .rack-flightcase{position:absolute;left:0;top:0;transform:scale(var(--rack-zoom,1));transform-origin:top left;padding:0;border-radius:7px}
   .rack-flightcase:before,.rack-flightcase:after,.rack-case-side,.rack-corner,.rack-rivets,.rack-shock{display:none}
-  .rack{position:relative;display:flex;background:var(--rail);border:4px solid #090b0d;border-radius:3px;padding:6px;box-shadow:0 0 0 2px #41474c,0 0 0 5px #090b0d,inset 0 0 10px #000,0 12px 28px rgba(0,0,0,.58);z-index:3}
-  .rack.back{background:#0b0d11}
-  .nums{display:flex;flex-direction:column-reverse;width:24px;flex:none}
-  .nums .n{height:var(--u);display:flex;align-items:center;justify-content:center;color:#5a5f6c;font-size:10px;font-variant-numeric:tabular-nums;border-right:1px dashed #23262e}
-  .bay{position:relative;width:452px;background:var(--slot);border-left:2px solid #202329;border-right:2px solid #202329}
+  /* realistic 19" rack chassis: matte frame, mounting rails with screw holes, corner screws */
+  .rack{position:relative;display:flex;align-items:stretch;padding:11px 12px 11px 6px;border:1px solid #050608;border-radius:7px;z-index:3;
+    background:
+      radial-gradient(circle at 12px 12px,#5b616a 0 1.7px,#121419 2.2px 3.7px,transparent 4.4px),
+      radial-gradient(circle at calc(100% - 12px) 12px,#5b616a 0 1.7px,#121419 2.2px 3.7px,transparent 4.4px),
+      radial-gradient(circle at 12px calc(100% - 12px),#5b616a 0 1.7px,#121419 2.2px 3.7px,transparent 4.4px),
+      radial-gradient(circle at calc(100% - 12px) calc(100% - 12px),#5b616a 0 1.7px,#121419 2.2px 3.7px,transparent 4.4px),
+      linear-gradient(152deg,#33363d,#1d1f24 55%,#121318);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,.07),inset 0 0 0 1px rgba(0,0,0,.45),0 18px 40px rgba(0,0,0,.6)}
+  .rack.back{background:
+      radial-gradient(circle at 12px 12px,#5b616a 0 1.7px,#121419 2.2px 3.7px,transparent 4.4px),
+      radial-gradient(circle at calc(100% - 12px) 12px,#5b616a 0 1.7px,#121419 2.2px 3.7px,transparent 4.4px),
+      radial-gradient(circle at 12px calc(100% - 12px),#5b616a 0 1.7px,#121419 2.2px 3.7px,transparent 4.4px),
+      radial-gradient(circle at calc(100% - 12px) calc(100% - 12px),#5b616a 0 1.7px,#121419 2.2px 3.7px,transparent 4.4px),
+      linear-gradient(152deg,#2b2e34,#17191d 55%,#0d0e12)}
+  .nums{display:flex;flex-direction:column-reverse;width:22px;flex:none;padding-right:2px}
+  .nums .n{height:var(--u);display:flex;align-items:center;justify-content:center;color:#6c7280;font-size:9px;font-variant-numeric:tabular-nums}
+  .bay{position:relative;width:452px;flex:none;background:var(--slot);box-shadow:inset 0 0 0 1px #05060a,inset 0 0 22px rgba(0,0,0,.5)}
+  .bay::before,.bay::after{content:'';position:absolute;top:0;bottom:0;width:7px;z-index:5;pointer-events:none;background:rgba(9,10,13,.5);background-image:radial-gradient(circle,rgba(205,210,218,.6) 0 1.3px,rgba(4,5,7,.92) 1.7px 2.4px,transparent 2.9px);background-size:7px calc(var(--u) / 3);background-position:center 0;background-repeat:repeat-y}
+  .bay::before{left:0}.bay::after{right:0}
   .bay .grid{position:absolute;inset:0;pointer-events:none}
   .bay .grid .u{height:var(--u);border-bottom:1px solid #1b1d23}
   .bay .grid .u:nth-child(3n){border-bottom-color:#23262e}
