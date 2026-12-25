@@ -225,6 +225,7 @@
   .cable-path.selected{stroke-width:5;opacity:1;filter:drop-shadow(0 0 5px rgba(255,255,255,.78))}
   .cable-preview{fill:none;stroke-width:2.5;stroke-linecap:round;stroke-dasharray:7 5;opacity:.9;pointer-events:none}
   .cable-hit{fill:none;stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:pointer}
+  .cable-pill{pointer-events:none}.cable-pill rect{filter:drop-shadow(0 1px 2px rgba(0,0,0,.7))}.cable-layer.has-selection .cable-pill:not(.selected){opacity:.22}
   .cable-point{pointer-events:all;cursor:move;stroke:#fff;stroke-width:2;filter:drop-shadow(0 1px 3px #000)}
   .cable-addpoint{pointer-events:all;cursor:copy;fill:#15181e;stroke:#dce5f5;stroke-width:1.5;opacity:.88}
   .drop-hint{position:absolute;left:0;right:0;border-radius:3px;pointer-events:none;z-index:5;border:2px dashed}
@@ -873,6 +874,20 @@ function pointInBay(bay,event){
   const rect=bay.getBoundingClientRect(),height=Number(bay.style.height.replace('px',''))||bay.offsetHeight;
   return {x:Math.max(0,Math.min(452,(event.clientX-rect.left)*(452/rect.width))),y:Math.max(0,Math.min(height,(event.clientY-rect.top)*(height/rect.height)))};
 }
+// Orthogonal cable route with rounded corners: socket -> right-margin lane -> socket.
+function orthoRoundedPath(ax,ay,lx,bx,by,r){
+  const d1=Math.sign(lx-ax)||1,d2=Math.sign(by-ay)||1,d3=Math.sign(lx-bx)||1;
+  r=Math.max(0,Math.min(r,Math.abs(lx-ax),Math.abs(by-ay)/2,Math.abs(lx-bx)));
+  if(Math.abs(by-ay)<1||r<1) return 'M '+ax+' '+ay+' L '+lx+' '+ay+' L '+lx+' '+by+' L '+bx+' '+by;
+  return 'M '+ax+' '+ay+' L '+(lx-d1*r)+' '+ay+' Q '+lx+' '+ay+' '+lx+' '+(ay+d2*r)+' L '+lx+' '+(by-d2*r)+' Q '+lx+' '+by+' '+(lx-d3*r)+' '+by+' L '+bx+' '+by;
+}
+function rackCablePill(x,y,text,color,selected){
+  const g=document.createElementNS('http://www.w3.org/2000/svg','g'); g.setAttribute('class','cable-pill'+(selected?' selected':'')); g.setAttribute('transform','translate('+x+','+y+')');
+  const w=Math.max(16,text.length*5.1+10);
+  const rect=document.createElementNS('http://www.w3.org/2000/svg','rect'); rect.setAttribute('x',-w/2); rect.setAttribute('y',-6.5); rect.setAttribute('width',w); rect.setAttribute('height',13); rect.setAttribute('rx',6.5); rect.setAttribute('fill','#0e1117'); rect.setAttribute('stroke',color); rect.setAttribute('stroke-width','1.4'); g.appendChild(rect);
+  const t=document.createElementNS('http://www.w3.org/2000/svg','text'); t.setAttribute('x',0); t.setAttribute('y',3); t.setAttribute('text-anchor','middle'); t.setAttribute('font-size','8.5'); t.setAttribute('font-family','Arial,sans-serif'); t.setAttribute('font-weight','700'); t.setAttribute('fill','#eef2f8'); t.textContent=text; g.appendChild(t);
+  return g;
+}
 function renderCableLayer(bay,rack,view){
   if(!state.showCables&&!state.cableMode)return;
   const cables=state.showCables?(rack.cables||[]).filter(c=>c.view===view):[];
@@ -881,16 +896,23 @@ function renderCableLayer(bay,rack,view){
   svg.setAttribute('class','cable-layer'); svg.setAttribute('width','452'); svg.setAttribute('height',String(rack.he*U)); svg.setAttribute('viewBox','0 0 452 '+(rack.he*U));
   if(selectedCableInfo())svg.classList.add('has-selection');
   const ends=cables.map(c=>({a:cableEndpoint(rack,c.from,view),b:cableEndpoint(rack,c.to,view)}));
-  const segs=cables.map((c,i)=>{ const e=ends[i]; return (e.a&&e.b&&(!Array.isArray(c.points)||!c.points.length))?{a:e.a,b:e.b}:null; });
-  const fan=cableFanOffsets(segs,15,24,30);
+  // Reference style: each auto-routed cable gets its own vertical lane in the right margin.
+  const LANE0=466,LGAP=13,lanePlaced=[],laneMap=new Map();
+  let laneIdx=0;
+  cables.map((c,i)=>({c,e:ends[i]})).filter(o=>o.e.a&&o.e.b&&(!Array.isArray(o.c.points)||!o.c.points.length))
+    .sort((p,q)=>Math.min(p.e.a.y,p.e.b.y)-Math.min(q.e.a.y,q.e.b.y))
+    .forEach(o=>{ const minY=Math.min(o.e.a.y,o.e.b.y),maxY=Math.max(o.e.a.y,o.e.b.y); let k=0,x=LANE0; while(k<400&&lanePlaced.some(pl=>Math.abs(pl.x-x)<LGAP-1&&minY<pl.maxY&&maxY>pl.minY)){k++;x=LANE0+k*LGAP;} lanePlaced.push({x,minY,maxY}); const pillY=Math.max(minY+9,Math.min(maxY-9,minY+12+(laneIdx%9)*17)); laneMap.set(o.c,{x,pillY}); laneIdx++; });
   cables.forEach((c,ci)=>{
     const a=ends[ci].a,b=ends[ci].b; if(!a||!b)return;
     if(!Array.isArray(c.points))c.points=[];
-    const offset=c.points.length?0:fan[ci];
-    const isSelected=!!(selectedCable&&selectedCable.rackId===rack.id&&selectedCable.cableId===c.id),d=c.points.length?cablePathD(a,c.points,b):cableCurveD(a,b,offset),color=c.color||cableColor(c.type);
+    const lane=laneMap.get(c),lx=lane?lane.x:null;
+    const isSelected=!!(selectedCable&&selectedCable.rackId===rack.id&&selectedCable.cableId===c.id),color=c.color||cableColor(c.type);
+    const d=c.points.length?cablePathD(a,c.points,b):(lx!=null?orthoRoundedPath(a.x,a.y,lx,b.x,b.y,8):cablePathD(a,[],b));
     const path=document.createElementNS('http://www.w3.org/2000/svg','path'); path.setAttribute('class','cable-path'+(isSelected?' selected':'')); path.setAttribute('d',d); path.setAttribute('stroke',color); svg.appendChild(path);
     const hit=document.createElementNS('http://www.w3.org/2000/svg','path'); hit.setAttribute('class','cable-hit'); hit.setAttribute('d',d);
     hit.addEventListener('click',event=>{ event.stopPropagation(); selectedCable=isSelected?null:{rackId:rack.id,cableId:c.id}; updateCableStatus(); renderRacks(); }); svg.appendChild(hit);
+    if(!c.points.length&&lane){ const label=String((a.connector&&a.connector.name)||c.type||'').slice(0,16);
+      svg.appendChild(rackCablePill(lane.x,lane.pillY,label,color,isSelected)); }
     if(state.cableMode&&isSelected){
         c.points.forEach((point,index)=>{
           const handle=document.createElementNS('http://www.w3.org/2000/svg','circle'); handle.setAttribute('class','cable-point'); handle.setAttribute('cx',String(point.x)); handle.setAttribute('cy',String(point.y)); handle.setAttribute('r','6'); handle.setAttribute('fill',color);
@@ -898,7 +920,7 @@ function renderCableLayer(bay,rack,view){
         });
         const all=[a,...c.points,b];
         for(let index=0;index<all.length-1;index++){
-          const mid=c.points.length?{x:(all[index].x+all[index+1].x)/2,y:(all[index].y+all[index+1].y)/2}:cableCurveMid(a,b,offset);
+          const mid=c.points.length?{x:(all[index].x+all[index+1].x)/2,y:(all[index].y+all[index+1].y)/2}:{x:(lx!=null?lx:(a.x+b.x)/2),y:(a.y+b.y)/2};
           const add=document.createElementNS('http://www.w3.org/2000/svg','circle'); add.setAttribute('class','cable-addpoint'); add.setAttribute('cx',String(mid.x)); add.setAttribute('cy',String(mid.y)); add.setAttribute('r','4.5');
           add.addEventListener('click',event=>{ event.stopPropagation(); c.points.splice(index,0,{x:mid.x,y:mid.y}); save(); renderRacks(); }); svg.appendChild(add);
         }
