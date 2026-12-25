@@ -1937,8 +1937,8 @@ function exportPdf(){
 }
 
 document.getElementById('btnPdf').addEventListener('click',exportPdf);
-document.getElementById('btnDiagram').addEventListener('click',()=>{ const diagram=window.open('rack-diagram.html','rackBuilderDiagram','popup,width=1500,height=950,resizable=yes,scrollbars=yes'); if(!diagram)alert('Allow pop-ups to open the 2D connection diagram.'); });
-document.getElementById('btn3D').addEventListener('click',()=>{ const viewer=window.open('rack-3d.html','rackBuilder3D','popup,width=1500,height=950,resizable=yes,scrollbars=yes'); if(!viewer)alert('Allow pop-ups to open the interactive 3D rack view.'); });
+document.getElementById('btnDiagram').addEventListener('click',()=>{ const diagram=window.open('rack-diagram.html?t='+Date.now(),'rackBuilderDiagram','popup,width=1500,height=950,resizable=yes,scrollbars=yes'); if(!diagram)alert('Allow pop-ups to open the 2D connection diagram.'); });
+document.getElementById('btn3D').addEventListener('click',()=>{ const viewer=window.open('rack-3d.html?t='+Date.now(),'rackBuilder3D','popup,width=1500,height=950,resizable=yes,scrollbars=yes'); if(!viewer)alert('Allow pop-ups to open the interactive 3D rack view.'); });
 // Pan / hand navigation for the racks canvas. The Hand tool lets you left-drag
 // the canvas to scroll; a middle-mouse drag pans anytime regardless of the tool.
 const panMain=racksEl.parentElement;let panTool=false,panState=null;
