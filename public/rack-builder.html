@@ -202,6 +202,9 @@
   .rack-port.input{background:#388bff;color:#388bff}.rack-port.output{background:#3ecf8e;color:#3ecf8e}.rack-port.bidirectional{background:#f0b64d;color:#f0b64d}
   .rack-port:hover,.rack-port.target{opacity:.9;transform:translate(-50%,-50%) scale(1.2)}
   .rack-port.selected{width:18px;height:18px;opacity:.95;box-shadow:0 0 0 3px rgba(76,141,255,.5),0 0 14px #fff}
+  /* rear "socket by socket" view: decorative recessed sockets, coloured by signal type */
+  .rack-port.socket{width:12px;height:12px;opacity:1;cursor:default;border:1.5px solid rgba(255,255,255,.22);background:radial-gradient(circle at 50% 36%,#30343c,#0b0c0f 72%);box-shadow:0 0 0 2px var(--sock,#7a818d),0 0 4px rgba(0,0,0,.6),inset 0 1px 1px rgba(0,0,0,.85)}
+  .rack-port.socket:hover{opacity:1;transform:translate(-50%,-50%) scale(1.25);box-shadow:0 0 0 2px var(--sock,#7a818d),0 0 8px var(--sock,#7a818d),inset 0 1px 1px rgba(0,0,0,.85);z-index:9}
   .cable-layer{position:absolute;inset:0;z-index:6;overflow:visible;pointer-events:none}
   .cable-path{fill:none;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 2px 2px rgba(0,0,0,.8));opacity:.92;transition:opacity .12s}
   .cable-layer.has-selection .cable-path:not(.selected){opacity:.28}
@@ -1033,13 +1036,17 @@ function renderRacks(){
       removeButton.addEventListener('pointerdown',ev=>{ ev.stopPropagation(); });
       removeButton.addEventListener('click',ev=>{ ev.stopPropagation(); rack.placed=rack.placed.filter(x=>x.uid!==p.uid); if(selectedCable&&(selectedCable.rackId===rack.id||selectedCable.rackId==='cross'))selectedCable=null; cleanRackCables(rack);cleanCrossCables();updateCableStatus();save();renderRacks(); });
       if(!g.blank&&g.connectors&&Array.isArray(g.connectors[view])) for(const connector of g.connectors[view]){
-        const portSelected=isSelectedCableEndpoint(rack.id,p.uid,connector.id);if(!state.cableMode&&!portSelected&&!crossEndpointUsed(p.uid,connector.id,view))continue;
+        const portSelected=isSelectedCableEndpoint(rack.id,p.uid,connector.id);
+        const rearSocket=view==='back'&&!state.cableMode; // rear view shows every back connector as a socket
+        if(!state.cableMode&&!portSelected&&!crossEndpointUsed(p.uid,connector.id,view)&&!rearSocket)continue;
+        const asSocket=rearSocket&&!portSelected;
         const port=document.createElement('button'); port.type='button';
-        port.className='rack-port '+(connector.direction||'bidirectional')+(portSelected?' selected':'');
+        port.className='rack-port '+(connector.direction||'bidirectional')+(portSelected?' selected':'')+(asSocket?' socket':'');
         port.style.left=(Math.max(0,Math.min(1,Number(connector.x)||0))*100)+'%'; port.style.top=(Math.max(0,Math.min(1,Number(connector.y)||0))*100)+'%';
+        if(asSocket)port.style.setProperty('--sock',cableColor(connector.type||'Other'));
         port.title=(connector.name||'Connector')+' · '+(connector.type||'Other')+' · '+(connector.direction||'bidirectional');
         port.dataset.rackId=rack.id; port.dataset.uid=p.uid; port.dataset.connectorId=connector.id; port.dataset.direction=connector.direction||'bidirectional'; port.dataset.type=connector.type||'Other';
-        port.addEventListener('pointerdown',ev=>startCableDrag(ev,rack,p,connector,view,bay)); el.appendChild(port);
+        if(!asSocket)port.addEventListener('pointerdown',ev=>startCableDrag(ev,rack,p,connector,view,bay)); el.appendChild(port);
       }
       el.addEventListener('pointerdown',ev=>startDrag(ev,{mode:'move',uid:p.uid,libId:p.libId,fromRack:rack.id}));
       bay.appendChild(el);
