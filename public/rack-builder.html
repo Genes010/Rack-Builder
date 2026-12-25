@@ -117,6 +117,15 @@
   .rp-stat.over .val{color:#f0b64d}
   .rp-remove{width:100%;margin-top:2px;border:1px solid rgba(255,107,107,.4);color:#ff9a9a;background:rgba(255,107,107,.08);border-radius:8px;padding:9px;font-size:12.5px;font-family:inherit}
   .rp-remove:hover{background:rgba(255,107,107,.16);border-color:rgba(255,107,107,.6)}
+  .rp-zones{display:flex;flex-direction:column;gap:7px}
+  .rp-zone{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center}
+  .rp-zone .zlabel{min-width:0;padding:6px 8px;font-size:12px}
+  .rp-zone .zrange{display:inline-flex;align-items:center;gap:3px;color:var(--muted);font-size:11px}
+  .rp-zone .zrange input{width:38px;padding:5px 3px;text-align:center;font-size:11px}
+  .rp-zone .zrm{width:26px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:#0e1116;color:var(--muted);cursor:pointer}
+  .rp-zone .zrm:hover{color:var(--bad);border-color:rgba(255,92,108,.5)}
+  .rp-addzone{width:100%;border:1px dashed var(--line);color:var(--muted);background:transparent;border-radius:8px;padding:8px;font-size:12px;font-family:inherit;cursor:pointer}
+  .rp-addzone:hover{border-color:var(--accent);color:#a9c8ff}
   .racks{display:block;min-width:max-content}
   main.pan-tool{cursor:grab}
   main.pan-tool *{cursor:grab!important}
@@ -185,6 +194,11 @@
   .bay .grid{position:absolute;inset:0;pointer-events:none}
   .bay .grid .u{height:var(--u);border-bottom:1px solid #1b1d23}
   .bay .grid .u:nth-child(3n){border-bottom-color:#23262e}
+  /* zone / section labels overlaid on the rack */
+  .zone-label{position:absolute;left:0;right:0;z-index:7;pointer-events:none;display:flex;flex-direction:column;justify-content:flex-end;padding:0 12px 5px;border-left:3px solid rgba(130,165,230,.55)}
+  .zone-label::before{content:'';position:absolute;left:0;right:0;bottom:0;height:36px;background:linear-gradient(transparent,rgba(7,9,13,.6));pointer-events:none}
+  .zone-label .zl-main{position:relative;font-size:15px;font-weight:700;color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:1.2}
+  .zone-label .zl-sub{position:relative;font-size:10px;font-style:italic;color:rgba(214,224,238,.75);text-shadow:0 1px 2px rgba(0,0,0,.95);line-height:1.15}
   .unit{position:absolute;left:0;right:0;border:1px solid #000;border-radius:3px;overflow:hidden;background:#22252c center/100% 100% no-repeat;cursor:grab;user-select:none;box-shadow:inset 0 1px 0 rgba(255,255,255,.05), inset 0 -2px 4px rgba(0,0,0,.4);touch-action:none}
   .unit.half{right:auto;width:50%}
   .unit.half.col1{left:50%}
@@ -655,7 +669,7 @@ function normalizeState(input){
   if(typeof next.cableMode!=='boolean')next.cableMode=false;
   if(typeof next.showCables!=='boolean')next.showCables=true;
   next.library.forEach(g=>{ if(!g.placementType)g.placementType='rack'; if(!g.mount)g.mount='both'; if(!g.width)g.width='full'; if(!g.connectors)g.connectors={front:[],back:[]}; if(!Array.isArray(g.connectors.front))g.connectors.front=[]; if(!Array.isArray(g.connectors.back))g.connectors.back=[]; });
-  next.racks.forEach((r,index)=>{ if(!Array.isArray(r.placed))r.placed=[]; r.depth=Math.max(200,Math.min(1600,Number(r.depth)||600));r.layoutX=Math.max(0,Number.isFinite(Number(r.layoutX))?Number(r.layoutX):index*610);r.layoutY=Math.max(0,Number.isFinite(Number(r.layoutY))?Number(r.layoutY):0); if(!Array.isArray(r.cables))r.cables=[]; r.cables.forEach(c=>{ if(!Array.isArray(c.points))c.points=[]; }); r.placed.forEach(p=>{ delete p.side; if(!Number.isInteger(p.col))p.col=0; }); });
+  next.racks.forEach((r,index)=>{ if(!Array.isArray(r.placed))r.placed=[]; r.depth=Math.max(200,Math.min(1600,Number(r.depth)||600));r.layoutX=Math.max(0,Number.isFinite(Number(r.layoutX))?Number(r.layoutX):index*610);r.layoutY=Math.max(0,Number.isFinite(Number(r.layoutY))?Number(r.layoutY):0); if(!Array.isArray(r.cables))r.cables=[]; r.cables.forEach(c=>{ if(!Array.isArray(c.points))c.points=[]; }); if(!Array.isArray(r.zones))r.zones=[]; r.zones=r.zones.filter(z=>z&&typeof z==='object').map(z=>({id:z.id||uid(),label:String(z.label||''),startU:Math.max(1,Math.round(Number(z.startU)||1)),he:Math.max(1,Math.round(Number(z.he)||1))})); r.placed.forEach(p=>{ delete p.side; if(!Number.isInteger(p.col))p.col=0; }); });
   next.external=next.external.filter(p=>p&&p.uid&&p.libId).map(p=>({...p,x:Math.max(0,Number(p.x)||40),y:Math.max(0,Math.min(EXTERNAL_H-70,Number(p.y)||40))}));
   const externalIds=new Set(next.external.map(p=>p.uid)),allIds=new Set([...externalIds,...next.racks.flatMap(r=>r.placed.map(p=>p.uid))]);
   next.externalCables.forEach(c=>{if(c&&c.id&&!next.crossCables.some(x=>x.id===c.id))next.crossCables.push(c);});next.externalCables=[];
@@ -1051,6 +1065,16 @@ function renderRacks(){
       el.addEventListener('pointerdown',ev=>startDrag(ev,{mode:'move',uid:p.uid,libId:p.libId,fromRack:rack.id}));
       bay.appendChild(el);
     }
+    if(Array.isArray(rack.zones)) for(const z of rack.zones){
+      const span=Math.max(1,Math.min(rack.he,Number(z.he)||1));
+      const startU=Math.max(1,Math.min(rack.he,Number(z.startU)||1));
+      const topRow=Math.max(0,Math.min(rack.he-1,rack.he-(startU+span-1)));
+      const vis=Math.min(span,rack.he-topRow);
+      const zoneEl=document.createElement('div'); zoneEl.className='zone-label'; zoneEl.dataset.zoneId=z.id;
+      zoneEl.style.top=(topRow*U)+'px'; zoneEl.style.height=(vis*U)+'px';
+      zoneEl.innerHTML='<span class="zl-main">'+escapeHtml(z.label||'Zone')+'</span>'+(view==='back'?'<span class="zl-sub">seen from the back</span>':'');
+      bay.appendChild(zoneEl);
+    }
     renderCableLayer(bay,rack,view);
     rk.appendChild(nums); rk.appendChild(bay);
     const flightcase=document.createElement('div'); flightcase.className='rack-flightcase';
@@ -1085,6 +1109,7 @@ function renderRightPanel(){
   }
 }
 function renderRackParams(rack,container){
+  if(!Array.isArray(rack.zones))rack.zones=[];
   const view=state.view,side=view==='back'?'Rear':'Front';
   const used=occupied(rack,view,null).size/2,free=Math.max(0,rack.he-used);
   let weight=0,depth=0;
@@ -1102,6 +1127,14 @@ function renderRackParams(rack,container){
      +'<div class="rp-stat"><div class="lab">Weight</div><div class="val">'+(Math.round(weight*10)/10)+'<small> kg</small></div></div>'
      +'<div class="rp-stat'+(overDepth?' over':'')+'"><div class="lab">Max gear</div><div class="val">'+(depth||0)+'<small>/'+rack.depth+' mm</small></div></div>'
    +'</div>'
+   +'<div class="tool-section-title">Zones</div>'
+   +'<div class="rp-zones" id="rpZones">'+(rack.zones||[]).map(z=>
+       '<div class="rp-zone" data-id="'+z.id+'">'
+       +'<input class="zlabel" value="'+escapeAttr(z.label)+'" placeholder="Zone name">'
+       +'<span class="zrange"><input class="zstart" type="number" min="1" max="'+rack.he+'" value="'+z.startU+'" title="Bottom U"><span>·</span><input class="zspan" type="number" min="1" max="'+rack.he+'" value="'+z.he+'" title="Height (U)"><span class="u">U</span></span>'
+       +'<button type="button" class="zrm" title="Remove zone">✕</button>'
+     +'</div>').join('')+'</div>'
+   +'<button type="button" class="rp-addzone" id="rpAddZone">+ Add zone</button>'
    +'<button type="button" class="rp-remove" id="rpRemove">Remove rack</button>';
   container.querySelector('#rpHe').addEventListener('change',e=>{
     rack.he=Math.max(1,Math.min(60,parseInt(e.target.value)||1)); e.target.value=rack.he;
@@ -1113,6 +1146,15 @@ function renderRackParams(rack,container){
     if(state.racks.length<=1){ alert('At least one rack must remain.'); return; }
     if(confirm('Remove “'+rack.name+'”?')){ state.racks=state.racks.filter(r=>r.id!==rack.id); selectedRackId=null; cleanCrossCables(); save(); renderRacks(); }
   });
+  container.querySelectorAll('.rp-zone').forEach(row=>{
+    const id=row.dataset.id,z=rack.zones.find(x=>x.id===id); if(!z)return;
+    const lab=row.querySelector('.zlabel'),st=row.querySelector('.zstart'),sp=row.querySelector('.zspan');
+    lab.addEventListener('input',()=>{ z.label=lab.value; save(); const el=document.querySelector('.rack-col[data-rack-id="'+rack.id+'"] .zone-label[data-zone-id="'+id+'"] .zl-main'); if(el)el.textContent=z.label||'Zone'; });
+    const applyNum=()=>{ z.startU=Math.max(1,Math.min(rack.he,parseInt(st.value)||1)); z.he=Math.max(1,Math.min(rack.he,parseInt(sp.value)||1)); save(); renderRacks(); };
+    st.addEventListener('change',applyNum); sp.addEventListener('change',applyNum);
+    row.querySelector('.zrm').addEventListener('click',()=>{ rack.zones=rack.zones.filter(x=>x.id!==id); save(); renderRacks(); });
+  });
+  container.querySelector('#rpAddZone').addEventListener('click',()=>{ rack.zones.push({id:uid(),label:'New zone',startU:1,he:Math.min(2,rack.he)}); save(); renderRacks(); });
 }
 
 function externalDrawSize(g){
