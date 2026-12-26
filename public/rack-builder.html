@@ -139,7 +139,7 @@
   .external-workspace-head h2{margin:0;font-size:15px}.external-workspace-head p{margin:0;color:var(--muted);font-size:11px}
   .external-canvas-shell{position:relative;zoom:var(--rack-zoom,1);height:640px}
   .external-stage{position:absolute;inset:0;overflow:hidden;border:1px solid var(--line);border-radius:12px;background-color:#101217;background-image:linear-gradient(rgba(125,142,168,.1) 1px,transparent 1px),linear-gradient(90deg,rgba(125,142,168,.1) 1px,transparent 1px),linear-gradient(rgba(125,142,168,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(125,142,168,.045) 1px,transparent 1px);background-size:100px 100px,100px 100px,20px 20px,20px 20px;box-shadow:inset 0 0 50px rgba(0,0,0,.32)}
-  .external-stage-empty{position:absolute;left:420px;top:44%;transform:translate(-50%,-50%);padding:22px 28px;border:1px dashed #343946;border-radius:11px;color:var(--muted);text-align:center;background:rgba(22,24,29,.82);pointer-events:none}
+  .external-stage-empty{position:absolute;left:420px;top:50%;transform:translate(-50%,-50%);padding:14px 24px;border:1px dashed #343946;border-radius:11px;color:var(--muted);text-align:center;background:rgba(22,24,29,.82);pointer-events:none}
   .external-device{position:absolute;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid #343a46;border-radius:9px;background:#191c22 center/contain no-repeat;box-shadow:0 12px 28px rgba(0,0,0,.52),inset 0 1px rgba(255,255,255,.05);cursor:grab;user-select:none;touch-action:none}
   .external-device:active{cursor:grabbing}.external-device.noimg{background:linear-gradient(145deg,#292e37,#171a20)}
   .external-device .external-label{position:absolute;left:0;right:0;bottom:0;padding:6px 9px;background:linear-gradient(transparent,rgba(0,0,0,.92));color:#fff;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none}
@@ -615,7 +615,7 @@
 const LS_KEY="rackBuilder.v2";
 const PROJECT_META_KEY="rackBuilder.activeProject";
 const uid=()=>Math.random().toString(36).slice(2,9);
-const U=44,LAYOUT_MIN_W=2600,EXTERNAL_H=640,MM_TO_PX=U/44.45;
+const U=44,LAYOUT_MIN_W=2600,EXTERNAL_H=640,EXTERNAL_EMPTY_H=150,EXTERNAL_MIN_H=220,MIN_ZOOM=.3,MM_TO_PX=U/44.45;
 const BUILTINS={blank1:{id:'blank1',name:'Blank panel',he:1,blank:true,mount:'both',width:'full'},blank2:{id:'blank2',name:'Blank panel',he:2,blank:true,mount:'both',width:'full'}};
 
 const freshState=()=>({library:[],racks:[],external:[],externalCables:[],crossCables:[],view:'front',zoom:1,sidebarWidth:300,toolsOpen:true,showNames:true,cableMode:false,showCables:true});
@@ -663,7 +663,7 @@ function normalizeState(input){
   if(!Array.isArray(next.externalCables))next.externalCables=[];
   if(!Array.isArray(next.crossCables))next.crossCables=[];
   if(!['front','back'].includes(next.view))next.view='front';
-  next.zoom=Math.max(.5,Math.min(2,Number(next.zoom)||1));
+  next.zoom=Math.max(MIN_ZOOM,Math.min(2,Number(next.zoom)||1));
   next.sidebarWidth=Math.max(240,Math.min(640,Number(next.sidebarWidth)||300));
   if(typeof next.toolsOpen!=='boolean')next.toolsOpen=true;
   if(typeof next.showNames!=='boolean')next.showNames=true;
@@ -1067,7 +1067,7 @@ function renderRacks(){
       el.className='unit'+(half?' half col'+col:'')+(g.blank?' blank':(img?'':' noimg'))+(state.cableMode?' cabling':'')+(placementSelected?' cable-endpoint':'');
       el.style.top=(p.top*U)+'px'; el.style.height=(g.he*U)+'px';
       if(img) el.style.backgroundImage='url("'+img+'")';
-      el.innerHTML='<button class="rm" title="Remove">✕</button>'+(view==='front'&&state.showNames?'<div class="lab">'+escapeHtml(g.name)+(g.blank?'':' · '+g.he+'U')+'</div>':'');
+      el.innerHTML='<button class="rm" title="Remove">✕</button>'+(state.showNames?'<div class="lab">'+escapeHtml(g.name)+(g.blank?'':' · '+g.he+'U')+'</div>':'');
       const removeButton=el.querySelector('.rm');
       removeButton.addEventListener('pointerdown',ev=>{ ev.stopPropagation(); });
       removeButton.addEventListener('click',ev=>{ ev.stopPropagation(); rack.placed=rack.placed.filter(x=>x.uid!==p.uid); if(selectedCable&&(selectedCable.rackId===rack.id||selectedCable.rackId==='cross'))selectedCable=null; cleanRackCables(rack);cleanCrossCables();updateCableStatus();save();renderRacks(); });
@@ -1184,10 +1184,17 @@ function externalDrawSize(g){
   if(rawW&&rawH)return{w:Math.max(28,Math.min(LAYOUT_MIN_W-40,Math.round(rawW*MM_TO_PX))),h:Math.max(24,Math.min(EXTERNAL_H-24,Math.round(rawH*MM_TO_PX)))};
   return {w:260,h:150};
 }
+// The external area is only as tall as what is in it (a slim drop strip when empty), so
+// the racks are on screen straight away; it opens to full height while an item is dragged.
+function externalStageHeight(){
+  let bottom=0;
+  for(const p of state.external){const g=libById(p.libId);if(!g)continue;bottom=Math.max(bottom,(Number(p.y)||0)+externalDrawSize(g).h);}
+  return bottom?Math.max(EXTERNAL_MIN_H,Math.min(EXTERNAL_H,bottom+140)):EXTERNAL_EMPTY_H;
+}
 function renderExternalWorkspace(canvasWidth,view){
   const wrap=document.createElement('section');wrap.className='external-workspace';
   wrap.innerHTML='<div class="external-workspace-head"><div><h2>External gear</h2><p>Devices with width and height are drawn to the same physical scale as the 19-inch racks below.</p></div></div><div class="external-canvas-shell"><div class="external-stage" id="externalStage"></div></div>';
-  const shell=wrap.querySelector('.external-canvas-shell');shell.style.width=canvasWidth+'px';shell.style.height=EXTERNAL_H+'px';
+  const shell=wrap.querySelector('.external-canvas-shell');shell.style.width=canvasWidth+'px';shell.style.height=externalStageHeight()+'px';
   const stage=wrap.querySelector('.external-stage');
   stage.dataset.canvasWidth=String(canvasWidth);stage.dataset.canvasHeight=String(EXTERNAL_H);
   if(!state.external.length){const empty=document.createElement('div');empty.className='external-stage-empty';empty.innerHTML='<b>No external gear placed yet</b><br>Drag an External item from the Library into this upper area.';stage.appendChild(empty);}
@@ -1279,6 +1286,7 @@ function startDrag(ev,info){
 
 function startExternalDrag(ev,info,g){
   document.querySelector('main').scrollTop=0;
+  const dragShell=document.querySelector('.external-canvas-shell');if(dragShell)dragShell.style.height=EXTERNAL_H+'px';
   const existing=info.mode==='external-move'?state.external.find(p=>p.uid===info.uid):null,size=externalDrawSize(g),scale=state.zoom||1;
   const ghost=document.createElement('div');ghost.className='drag-ghost';ghost.style.width=(size.w*scale)+'px';ghost.style.height=(size.h*scale)+'px';const img=photoFor(g,state.view);if(img)ghost.style.backgroundImage='url("'+img+'")';else ghost.style.background='linear-gradient(#2a2e37,#22252c)';document.body.appendChild(ghost);
   const hint=document.createElement('div');hint.className='external-drop-hint';hint.style.display='none';
@@ -1613,7 +1621,18 @@ async function runGearSearch(query){
   }
 }
 
-document.getElementById('btnSearch').addEventListener('click',()=>{ const n=document.getElementById('fName').value.trim(); if(!n){alert('Enter the brand and model number first.');return;} runGearSearch(n); });
+// The automatic lookup needs the app's own server. On a static host (GitHub Pages) there is
+// none, so the button becomes a plain web search instead of ending in an error.
+let gearSearchAvailable=true;
+function specSearchUrl(query){return 'https://www.google.com/search?q='+encodeURIComponent(query+' rack units depth weight specification pdf');}
+function markGearSearchUnavailable(){
+  gearSearchAvailable=false;
+  const button=document.getElementById('btnSearch'); if(!button)return;
+  button.textContent='Search specs online'; button.classList.remove('primary'); button.classList.add('ghost');
+  button.title='Opens a web search for this product\u2019s rack height, depth and weight in a new tab';
+}
+fetch('/api/gear-search',{method:'HEAD'}).then(response=>{ if(response.status===404)markGearSearchUnavailable(); }).catch(markGearSearchUnavailable);
+document.getElementById('btnSearch').addEventListener('click',()=>{ const n=document.getElementById('fName').value.trim(); if(!n){alert('Enter the brand and model number first.');return;} if(gearSearchAvailable)runGearSearch(n); else window.open(specSearchUrl(n),'_blank'); });
 document.getElementById('btnSave').addEventListener('click',()=>{
   const name=document.getElementById('fName').value.trim();
   const placementType=document.getElementById('fPlacement').value;
@@ -1763,12 +1782,12 @@ projectsList.addEventListener('click',e=>{ const button=e.target.closest('button
 document.getElementById('viewSeg').addEventListener('click',e=>{ const b=e.target.closest('button'); if(!b) return; state.view=b.dataset.v; selectedCable=null; updateCableStatus(); [...e.currentTarget.children].forEach(x=>x.classList.toggle('on',x===b)); save(); renderRacks(); });
 document.querySelectorAll('.chip[data-blank]').forEach(ch=>ch.addEventListener('pointerdown',ev=>startDrag(ev,{mode:'new',libId:'blank'+ch.dataset.blank})));
 function updateZoom(value,persist=true){
-  const nextZoom=Math.max(.5,Math.min(2,Math.round(value*10)/10));
+  const nextZoom=Math.max(MIN_ZOOM,Math.min(2,Math.round(value*10)/10));
   state.zoom=nextZoom;
   document.documentElement.style.setProperty('--rack-zoom',state.zoom);
   document.documentElement.style.setProperty('--rack-stat-gap',Math.ceil(28*state.zoom+12)+'px');
   document.getElementById('zoomReset').textContent=Math.round(state.zoom*100)+'%';
-  document.getElementById('zoomOut').disabled=state.zoom<=.5;
+  document.getElementById('zoomOut').disabled=state.zoom<=MIN_ZOOM;
   document.getElementById('zoomIn').disabled=state.zoom>=2;
   if(persist)save(persist);
   scheduleZoomCableAlignment();
@@ -1784,18 +1803,27 @@ document.getElementById('zoomIn').addEventListener('click',()=>updateZoom(state.
 document.getElementById('zoomReset').addEventListener('click',()=>updateZoom(1));
 // Fit the actual racks + external gear to the viewport (ignores the empty
 // padding of the min-width canvas), then scroll their top-left into view.
+function contentBox(){
+  const host=racksEl.parentElement,items=[...racksEl.querySelectorAll('.rack-col,.external-device')];if(!items.length)return null;
+  const o=host.getBoundingClientRect();let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
+  for(const el of items){const r=el.getBoundingClientRect();minX=Math.min(minX,r.left-o.left+host.scrollLeft);minY=Math.min(minY,r.top-o.top+host.scrollTop);maxX=Math.max(maxX,r.right-o.left+host.scrollLeft);maxY=Math.max(maxY,r.bottom-o.top+host.scrollTop);}
+  return{minX,minY,maxX,maxY};
+}
 function fitToContent(){
-  const scrollHost=racksEl.parentElement,canvas=racksEl.querySelector('.system-canvas');
-  if(!canvas){updateZoom(1);return;}
-  const items=[...canvas.querySelectorAll('.rack-col,.external-device')];
-  if(!items.length){updateZoom(1);scrollHost.scrollTo({left:0,top:0});return;}
-  const cr=canvas.getBoundingClientRect(),z=state.zoom||1;
-  let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity;
-  for(const el of items){const r=el.getBoundingClientRect();minX=Math.min(minX,(r.left-cr.left)/z);minY=Math.min(minY,(r.top-cr.top)/z);maxX=Math.max(maxX,(r.right-cr.left)/z);maxY=Math.max(maxY,(r.bottom-cr.top)/z);}
-  const pad=48,contentW=(maxX-minX)+pad*2,contentH=(maxY-minY)+pad*2;
-  const fit=Math.max(.5,Math.min(2,Math.round(Math.min(scrollHost.clientWidth/contentW,scrollHost.clientHeight/contentH)*10)/10));
+  const host=racksEl.parentElement;let box=contentBox();
+  if(!box){updateZoom(1);host.scrollTo({left:0,top:0});return;}
+  const pad=32,z=state.zoom||1;
+  let fit=Math.max(MIN_ZOOM,Math.min(2,Math.floor(Math.min(host.clientWidth/((box.maxX-box.minX)/z+pad*2),host.clientHeight/((box.maxY-box.minY)/z+pad*2))*10+1e-6)/10));
+  // Rack names and section headings do not scale with the zoom, so measure the real result
+  // and step out further until everything is inside the viewport.
+  for(let i=0;i<20;i++){
+    updateZoom(fit,false);renderRacks();box=contentBox();if(!box)break;
+    const over=(box.maxX-box.minX)+pad>host.clientWidth||(box.maxY-box.minY)+pad>host.clientHeight;
+    if(!over||fit<=MIN_ZOOM)break;
+    fit=Math.round((fit-.1)*10)/10;
+  }
   updateZoom(fit);
-  requestAnimationFrame(()=>{scrollHost.scrollLeft=Math.max(0,(minX-pad)*fit);scrollHost.scrollTop=Math.max(0,(minY-pad)*fit);});
+  if(box){host.scrollLeft=Math.max(0,box.minX-pad/2);host.scrollTop=Math.max(0,box.minY-pad/2);}
 }
 document.getElementById('zoomFit').addEventListener('click',fitToContent);
 // Mouse wheel zooms the canvas, centred on the cursor (hold Shift to scroll instead).
@@ -1803,7 +1831,7 @@ document.querySelector('main').addEventListener('wheel',e=>{
   if(!e.deltaY||e.shiftKey) return;
   e.preventDefault();
   const main=e.currentTarget,old=state.zoom;
-  const next=Math.max(.5,Math.min(2,Math.round((old+(e.deltaY<0?.1:-.1))*10)/10));
+  const next=Math.max(MIN_ZOOM,Math.min(2,Math.round((old+(e.deltaY<0?.1:-.1))*10)/10));
   if(next===old) return;
   const rect=main.getBoundingClientRect(),cursorX=e.clientX-rect.left,cursorY=e.clientY-rect.top;
   const contentX=main.scrollLeft+cursorX,contentY=main.scrollTop+cursorY,ratio=next/old;
